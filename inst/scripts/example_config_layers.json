@@ -1,0 +1,26 @@
+{
+  "layers": {
+    "depth": "depth_top_m.tif",
+    "thickness": "thickness_m.tif",
+    "lithology": "lithology_codes.tif",
+    "lith_codes": { "1": "sandstone", "2": "shaly_sandstone", "3": "shale" },
+    "uplift_m": "uplift_m.tif",
+    "temp_c": null,
+    "aggregate": 1
+  },
+  "design": { "pump_pressure_bar": 20 },
+  "options": {
+    "t_inj": 40,
+    "engine": "calibrated",
+    "n_calib": 25,
+    "gradient_c_km": 31,
+    "surface_temp": 10,
+    "salinity_ppm": 100000,
+    "default_lithology": "sandstone"
+  },
+  "output": {
+    "folder": "out/",
+    "fields": ["power_mw", "power_low_mw", "power_high_mw", "temp_c", "porosity", "perm_md"],
+    "csv": "out/cells.csv"
+  }
+}

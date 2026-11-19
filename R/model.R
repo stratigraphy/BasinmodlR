@@ -220,7 +220,7 @@ run_basin_model <- function(site = NULL,
 
   radiogenic <- match.arg(radiogenic)
 
-  # 1. Check the input
+  # Check the input
 
   if (is.null(units)) {
     stop("no stratigraphic units supplied (use 'site' or 'units')",
@@ -262,7 +262,7 @@ run_basin_model <- function(site = NULL,
   Kgr  <- units$K
   Arad <- units$A * 1e-6
 
-  # 2. Build the list of phases (deposition, erosion and hiatus)
+  # Build the list of phases (deposition, erosion and hiatus)
 
   ph <- list()
   for (i in seq_len(nrow(units))) {
@@ -313,7 +313,7 @@ run_basin_model <- function(site = NULL,
   # Position of an age in the arrays that hold one value per time step.
   idx_of <- function(a) t_base - a
 
-  # 3. Boundary conditions on the model time grid
+  # Boundary conditions on the model time grid
 
   if (is.null(water_depth)) {
     stop("water_depth is missing", call. = FALSE)
@@ -335,7 +335,7 @@ run_basin_model <- function(site = NULL,
   # A negative water depth (land) is treated as zero.
   wd[wd < 0] <- 0
 
-  # 4. First pass: find the deepest position of every unit
+  # First pass: find the deepest position of every unit
   # Compaction is irreversible, so the state of a unit at its maximum burial
   # fixes its grain (solid) thickness. In this pass the column is stacked
   # without compaction (every unit keeps what is left of its thickness at
@@ -396,7 +396,7 @@ run_basin_model <- function(site = NULL,
     stop("zero or negative grain thickness detected", call. = FALSE)
   }
 
-  # 5. Second pass: burial, compaction and temperature at every time step
+  # Second pass: burial, compaction and temperature at every time step
 
   hmin   <- rep(Inf, n)       # smallest thickness reached so far (irreversible compaction)
   zt     <- rep(NA_real_, n)  # top of the unit at its deepest burial so far
@@ -557,7 +557,7 @@ run_basin_model <- function(site = NULL,
   }
   profile <- do.call(rbind, layers[keep])
 
-  # 6. Temperature raster on a common age-depth grid
+  # Temperature raster on a common age-depth grid
   # The raster is used by plot_basin_model(). Depths are measured below sea
   # level, so the water column is added on top of the sediment column.
 
@@ -584,7 +584,7 @@ run_basin_model <- function(site = NULL,
     temp_grid[k, ] <- v
   }
 
-  # 7. Collect the output
+  # Collect the output
 
   res <- list(
     units = units,

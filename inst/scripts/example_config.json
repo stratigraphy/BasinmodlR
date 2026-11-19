@@ -1,0 +1,38 @@
+{
+  "input": {
+    "file": "my_prospects.gpkg",
+    "map": {
+      "top_depth": "Z_TOP",
+      "permeability_md": "PERM"
+    }
+  },
+  "client": {
+    "type": "heat",
+    "name": "Greenhouse",
+    "location_file": "my_client.gpkg",
+    "peak_mw": 12,
+    "annual_gwh": 50,
+    "supply_temp": 65,
+    "return_temp": 35,
+    "hx_approach": 3,
+    "max_doublets": 3,
+    "target_coverage": 0.8,
+    "pipeline_cost_per_km": 1,
+    "pipeline_loss_k_per_km": 0.2,
+    "pipeline_loss_frac_per_km": 0.005,
+    "heat_price": 14,
+    "alt_heat_cost": 30
+  },
+  "design": {
+    "pump_pressure_bar": 20
+  },
+  "mc_n": 0,
+  "output": {
+    "gpkg": "out/result.gpkg",
+    "rasters": {
+      "score": "out/score.tif",
+      "power_mw": "out/power.tif"
+    },
+    "report": "out/report.html"
+  }
+}

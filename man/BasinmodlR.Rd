@@ -3,7 +3,7 @@
 \name{BasinmodlR}
 \alias{BasinmodlR}
 \alias{BasinmodlR-package}
-\title{Burial and Thermal History Modelling of Sedimentary Basins}
+\title{Basin Burial, Thermal and Geothermal Project Modelling}
 \description{
 BasinmodlR is an R package for one-dimensional (1D) burial,
 compaction and thermal history modelling of sedimentary basins. It is aimed
@@ -28,7 +28,7 @@ Package: 'BasinmodlR'
 
 Type: R package
 
-Version: 0.1.0 (4th quarter 2026)
+Version: 0.3.0 (4th quarter 2026)
 
 License: GPL-3
 }
@@ -37,7 +37,7 @@ If you want to use this package for publication or research
 purposes, please cite:
 
 Arts, M.C.M. (2026).
-BasinmodlR: Burial and Thermal History Modelling of Sedimentary Basins.
+BasinmodlR: Basin Burial, Thermal and Geothermal Project Modelling.
 https://CRAN.R-project.org/package=BasinmodlR
 }
 \section{Describing a basin}{
@@ -109,6 +109,43 @@ above it, so that within a layer of thickness \eqn{h}
 }
 }
 
+\section{From basin to geothermal project}{
+
+The geothermal part follows a basin or a site from basic observations to the value of a heat project. Every
+step is a function with a plain table as output, so any step can be fed with other data or replaced:
+\enumerate{
+  \item \strong{Reservoir} (\code{\link{project_reservoir}}): aquifer depth, thickness, porosity,
+  permeability and temperature from a basin model (\code{\link{layers_from_basin_model}}), a layer table with
+  lithologies (\code{\link{layers_to_prospects}}, \code{\link{lithology_table}}), well logs
+  (\code{\link{sonic_to_porosity}}, \code{\link{fit_poroperm}}, \code{\link{calibrate_prospects}}), boreholes
+  (\code{\link{prospects_from_boreholes}}), gridded maps (\code{\link{prospects_from_grid}},
+  \code{\link{layer_stack}}, \code{\link{read_thermogis_aquifer}}) or one site (\code{\link{prospect_site}}).
+  \item \strong{Doublet} (\code{\link{project_doublet}}): the doublet engine (an R implementation of the
+  DoubletCalc method of Van Wees et al. 2012: \code{\link{doublet_spec}}, \code{\link{doublet_simulate}},
+  \code{\link{doublet_monte_carlo}}) or the closed-form screen (\code{\link{screen_mwth}}).
+  \item \strong{Demand} (\code{\link{project_demand}}): clients of any sector (\code{\link{client_layer}},
+  \code{\link{client_table}}, \code{\link{sector_rules}}) or buildings with estimated heat demand
+  (\code{\link{classify_buildings}}, \code{\link{estimate_demand}}, \code{\link{heat_load_profile}}).
+  \item \strong{Network} (\code{\link{project_network}}): straight-line pipelines, or a heat network routed
+  on a street graph and sized (\code{\link{build_street_graph}}, \code{\link{route_network}},
+  \code{\link{prune_network_by_density}}, \code{\link{design_network}}).
+  \item \strong{Costs} (\code{\link{project_costs}}) and \strong{value} (\code{\link{project_value}}):
+  investment and running costs, heat sold on the load-duration curve, and the nominal cash flow of the
+  investor with tax, debt and subsidies.
+}
+\code{\link{geothermal_project}} runs the whole chain. Country and company differences are kept in one
+object, \code{\link{project_setup}}: the cost basis (\code{\link{project_economics}}), subsidies
+(\code{\link{sde_scheme}}, \code{\link{subsidy_production}}, \code{\link{subsidy_investment}}), the investor
+type and financing terms (\code{\link{investor_profile}}) and the well design (\code{\link{well_design}}).
+A Dutch preset is included; for other countries a set-up is built from local values and can be registered
+under a name (\code{\link{register_project_setup}}).
+
+For regions and countries, \code{\link{subsurface_potential}} samples all aquifers on a grid and
+\code{\link{couple_potential}} finds the combinations of aquifer and client groups that pay;
+\code{\link{model_audit_report}} shows every intermediate step. The same functions run from 'QGIS' (scripts in
+\code{system.file("qgis", package = "BasinmodlR")}) and in a 'shiny' application (\code{\link{run_app}}).
+}
+
 \section{Units}{
 
 Input thicknesses and erosion amounts are in km, porosity coefficients in
@@ -122,6 +159,11 @@ res <- run_basin_model(condroz)
 res
 head(res$profile)
 
+# The same kind of model feeding a geothermal project: aquifers from the units of a basin model
+aq <- project_reservoir(run_basin_model(brabant), site = c(0, 0), units = "layer 2",
+                        lithology = c("layer 2" = "sandstone"))
+aq[, c("id", "top_depth", "thickness", "porosity", "permeability_md")]
+
 }
 \references{
 The 'BasinmodlR' package builds upon the textbook treatment of basin
@@ -130,7 +172,7 @@ is relevant for the 'BasinmodlR' R package and its functions. Individual
 references are also cited in the descriptions of the functions when relevant.
 The list can be grouped in three subjects: (1) basin analysis, compaction and
 backstripping, (2) heat flow and thermal modelling and petroleum systems and
-(3) the example basins. \cr
+(3) geothermal doublets and projects and (4) the example basins. \cr
 
 #1. Basin analysis, compaction and backstripping \cr
 
@@ -164,7 +206,17 @@ Tissot, B.P., and Welte, D.H. (1984). Petroleum Formation and Occurrence,
 Turcotte, D.L., and Schubert, G. (2014). Geodynamics, 3rd ed. Cambridge
 University Press, Cambridge. \cr
 
-#3. Example basins \cr
+#3. Geothermal doublets and projects \cr
+
+Van Wees, J.-D., Kronimus, A., van Putten, M., Pluymaekers, M.P.D., Mijnlieff, H., van Hooff, P., Obdam, A.,
+and Kramers, L. (2012). Geothermal aquifer performance assessment for direct heat production - Methodology
+and application to Rotliegend aquifers. Netherlands Journal of Geosciences, 91, 651--665.
+\doi{10.1017/S0016774600000433} \cr
+
+Lensink, S.M. (ed.) (2026). Advies basisbedragen SDE++ 2026. PBL Netherlands Environmental Assessment
+Agency, The Hague. (Reference costs and financing terms of the \code{"NL"} project set-up.) \cr
+
+#4. Example basins \cr
 
 Arts, M.C.M., Djouder, H., Devleeschouwer, X., and Da Silva, A.-C.
 (2026). Solid bitumen in the Silurian Bonne Esperance Formation at Huy,

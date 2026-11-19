@@ -1,0 +1,19 @@
+{
+ "ALG_DESC": "PART 1 of the two-part model. All subsurface data is fed in together: every aquifer of the ThermoGIS download and any extra layers listed in a CSV. On one grid, per cell and aquifer, the tool stores depth, thickness, permeability, temperature, flow (closed-form screen calibrated on the full doublet engine), well cost and pump power, plus a reference power at the reference return temperature for maps. No client data enters; run it once and reuse the GeoPackage in tool 2.",
+ "ALG_CREATOR": "BasinmodlR",
+ "ALG_VERSION": "0.9.0",
+ "ThermoGIS_folder": "Folder holding one sub-folder per aquifer, e.g. D:\\geothermal\\thermogis_webmaps_TNO_RD_new. Type or paste the path.",
+ "Aquifers_comma_separated": "Optional subset, e.g. SLDND,RBMDL. Empty = all found.",
+ "Extra_aquifers_table": "Optional CSV with columns name, depth, thickness, perm_md, temp_c (optional ntg, salinity_ppm); each value a raster path or a number. Adds your own layers to the ThermoGIS ones.",
+ "Area_of_interest": "Optional polygon layer: only grid cells inside are computed. Empty = the full extent of the data.",
+ "Grid_spacing_m": "Grid spacing. 1000 m for the whole country (about 2 minutes), 250-500 m for a region.",
+ "Reference_return_temp_C": "Return temperature used only for the reference power and map. Tool 2 uses each client group's own return temperature.",
+ "Overpressure_bar_0_calibrate": "0 = calibrate on about 25 full-engine runs (recommended): with the thermogis rule the tool fits alpha in dp = alpha x pump pressure; otherwise one effective overpressure. A number fixes the effective overpressure for every cell.",
+ "Output_potential": "GeoPackage with layers potential (cell x aquifer), cells (best aquifer per cell) and meta. Input for tool 2.",
+ "Output_cells": "Best aquifer and reference power per grid cell, loaded into QGIS.",
+ "Pump_pressure_rule": "thermogis (default): pump pressure per cell = 30% of the hydrostatic pressure at mid-aquifer depth, as in ThermoGIS (about 60-150 bar). design: one pump pressure for all cells (the value below; the behaviour before 0.9). fixed: same as design, using the number below.",
+ "Fixed_pump_pressure_bar": "Pump pressure (bar) for the design / fixed rules.",
+ "Pump_pressure_cap_bar_0_none": "Upper limit of the pump pressure (bar), e.g. 50 for a conservative ESP. 0 = no limit.",
+ "Skin_producer": "Skin of the production well. ThermoGIS uses -1 for deviated wells, -3 for stimulated wells; +2 is a conservative vertical well.",
+ "Skin_injector": "Skin of the injection well (same conventions)."
+}

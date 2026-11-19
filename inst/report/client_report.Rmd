@@ -1,0 +1,268 @@
+---
+title: "`r rep_title`"
+author: "`r rep_author`"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE, fig.width = 7, fig.height = 4.5)
+library(BasinmodlR)
+res <- screen$results
+cl <- screen$client
+ds <- screen$design
+asm <- screen$assumptions
+ok <- res[res$status == "ok", ]
+fmt <- function(v, d = 1) formatC(v, format = "f", digits = d, big.mark = ",")
+top <- head(ok[order(ok$rank), ], top_n)
+is_net <- cl$type == "network"
+```
+
+## 1. Summary
+
+```{r summary-text, results='asis'}
+n <- nrow(res)
+nok <- nrow(ok)
+cat(sprintf("**%d** prospect(s) were screened for **%s**; **%d** could be evaluated", n, cl$name, nok))
+fails <- table(res$status[res$status != "ok"])
+if (length(fails)) {
+  cat(sprintf(" (not evaluated: %s)", paste(names(fails), fails, sep = " x ", collapse = "; ")))
+}
+cat(".\n\n")
+if (nrow(top)) {
+  t1 <- top[1, ]
+  if (is_net) {
+    cat(sprintf("The best-ranked prospect is **%s** (aquifer top %.0f m, %.0f &deg;C at the wellhead). A single doublet of %.1f MW would carry **%.0f%%** of the %.1f GWh/yr the scheme delivers to %d connected buildings; the rest comes from a %.1f MW peak boiler. The transmission main from the wells to the energy centre is %.2f km (DN%d). Total capital cost is **%.1f million**, which gives a break-even heat price of **%.1f per GJ** against the %.0f per GJ assumed (NPV %.1f million).\n\n",
+                t1$id, t1$top_depth, t1$production_temp, t1$power_mw, 100 * t1$geothermal_share,
+                t1$heat_gwh, t1$n_clients, t1$peak_boiler_mw, t1$transmission_km, t1$transmission_dn,
+                t1$capex_total / 1e6, t1$utc_per_gj, cl$heat_price, t1$npv_total))
+    r2 <- if (nrow(ok) > 3) { summary(stats::lm(utc_per_gj ~ transmission_km, data = ok))$r.squared } else { NA_real_ }
+    slope <- if (nrow(ok) > 3) { unname(stats::coef(stats::lm(transmission_cost ~ transmission_km, data = ok))[2]) / 1e6 } else { NA_real_ }
+    cat(sprintf("Across the evaluated prospects the transmission main ranges from %.1f to %.1f km and the break-even heat price from %.1f to %.1f per GJ.", min(ok$transmission_km), max(ok$transmission_km), min(ok$utc_per_gj), max(ok$utc_per_gj)))
+    if (is.finite(r2)) {
+      cat(sprintf(" Main length alone explains %.0f%% of the variation in break-even price%s; each extra kilometre adds about %.1f million.", 100 * r2, if (r2 > 0.6) { ", so distance to the town matters more than differences in the reservoir" } else { ", so reservoir differences matter as well as distance" }, slope))
+    }
+    cat("\n")
+  } else if (cl$type == "heat") {
+    cat(sprintf("The best-ranked prospect is **%s** (%.0f m depth, %.0f &deg;C at the wellhead): %d doublet(s) would deliver about %.1f GWh/yr, covering %.0f%% of the client's annual demand, at a delivered unit cost of %.1f per GJ against the client's alternative of %.1f per GJ.\n",
+                t1$id, t1$top_depth, t1$production_temp, t1$n_doublets, t1$geo_gwh,
+                100 * t1$coverage, t1$utc_per_gj_delivered, cl$alt_heat_cost))
+  } else if (cl$type == "investor") {
+    cat(sprintf("The best-ranked prospect is **%s** (%.1f MW per doublet, deterministic NPV %s)%s.\n",
+                t1$id, t1$power_mw, fmt(t1$npv_total, 1),
+                if (!is.na(t1$mc_p_success)) { sprintf("; probability of positive NPV %.0f%%", 100 * t1$mc_p_success) } else { "" }))
+  } else {
+    cat(sprintf("The lowest-cost prospect is **%s** (%.1f MW per doublet, unit technical cost %.1f per GJ).\n",
+                t1$id, t1$power_mw, t1$utc_per_gj))
+  }
+}
+```
+
+## 2. Client brief
+
+```{r brief-net, eval=is_net}
+cat("")
+kv <- c(
+  "Network temperatures (supply / return)" = sprintf("%.0f / %.0f degC", cl$surface$t_supply, cl$surface$t_return),
+  "Heat-exchanger approach" = sprintf("%.0f K  (brine injected at %.0f degC)", cl$surface$hx_approach, cl$surface$t_return + cl$surface$hx_approach),
+  "Candidate buildings in reach" = format(cl$n_candidates),
+  "Buildings connected after density pruning" = sprintf("%d (threshold %.1f MWh per m per yr)", cl$n_clients, cl$lhd_threshold),
+  "Contracted heat demand" = sprintf("%s MWh/yr", fmt(cl$annual_MWh, 0)),
+  "System design peak" = sprintf("%.2f MW (load factor %.0f%%)", cl$load$peak_kW / 1000, 100 * cl$annual_MWh / (cl$load$peak_kW * 8.76)),
+  "Distribution network" = sprintf("%.1f km main + %.1f km service, DN%d to DN%d, %.1f million", cl$network$trench_m / 1000, cl$network$service_m / 1000, min(cl$network$edges$dn_mm), max(cl$network$edges$dn_mm), cl$network$cost_total / 1e6),
+  "Linear heat density" = sprintf("%.2f MWh per m per yr", cl$annual_MWh / cl$network$trench_m),
+  "Geothermal sized to" = sprintf("%.0f%% of design peak", 100 * cl$geo_fraction),
+  "Transmission main sized for" = if (cl$transmission_basis == "system_peak") { "system peak (series arrangement)" } else { "geothermal capacity (parallel arrangement)" },
+  "Heat price assumed" = sprintf("%.1f per GJ", cl$finance$heat_price))
+knitr::kable(data.frame(Item = names(kv), Value = unname(kv)), row.names = FALSE)
+```
+
+```{r brief-other, eval=!is_net}
+keys <- setdiff(names(cl), c("type", "ldc"))
+b <- character(length(keys))
+for (k in seq_along(keys)) {
+  b[k] <- paste(format(cl[[keys[k]]]), collapse = ", ")
+}
+knitr::kable(data.frame(Item = keys, Value = unname(b)), row.names = FALSE)
+```
+
+## 3. Method and assumptions
+
+Each prospect is evaluated with a steady-state doublet model (an R port of the DoubletCalc method, Van Wees et al., 2012): hydrostatic initial pressures, brine properties (Batzle & Wang, 1992), wellbore pressure and heat-loss traverse, aquifer inflow with skin, and the closed-loop pressure balance solved for the flow rate.
+The injection temperature is set by the client (`r fmt(client_injection_temp(cl), 1)` &deg;C).
+Well spacing is checked against thermal breakthrough over `r ds$lifetime_years` years (Gringarten & Sauty, 1975)`r if (ds$auto_spacing) { " and increased where necessary" } else { "" }`.
+`r if (is_net) { sprintf("For this client the doublet is not given a pump pressure: it is sized so that its thermal power matches %.0f%% of the system design peak, within a pump-pressure bracket of %.0f to %.0f bar.", 100 * cl$geo_fraction, ds$p_min_bar, ds$p_max_bar) } else if (ds$operation == "cop") { sprintf("Operation: pump pressure adjusted to COP %.0f.", ds$cop_target) } else { sprintf("Operation: fixed pump pressure %.0f bar.", ds$pump_pressure_bar) }`
+
+`r if (is_net) { "**Surface side.** Building demand is floor area times specific demand by use class. Clients are routed on the street graph (shortest paths from the energy centre, Steiner heuristic) and the routed tree is pruned from the leaves inwards until every branch carries at least the minimum linear heat density. Pipes are the smallest standard diameter that meets a velocity and a pressure-gradient limit. Each prospect is connected to the energy centre by its own transmission main, routed along the same street graph from the nearest street node, plus a straight off-graph leg from the wells. The hourly load is split between geothermal heat and a peak boiler with the temperature-limited rule of the coupling model. Capital cost is built bottom-up from the design (wells, heat exchanger and boiler, network by diameter, transmission, substations and connections, contingency and development) and feeds the cash flow, so that NPV and the break-even heat price follow from the design rather than from a lump-sum assumption." }`
+`r if (screen$mc_n > 0) { sprintf("The best prospects were further assessed with %d Monte Carlo realisations (stratified sampling of permeability, thickness and net-to-gross).", screen$mc_n) } else { "No Monte Carlo was run: results are deterministic base cases." }`
+`r if (!is_net) { sprintf("Economics use %d years, a discount rate of %s%%, and tax of %s%%.", asm$lifetime_years, fmt(100 * (if (cl$type == "investor") { cl$hurdle_rate } else { asm$discount_rate }), 1), fmt(100 * asm$tax_rate, 0)) } else { sprintf("Economics use %d years, a discount rate of %s%%, tax of %s%% and a capital grant of %s%% of CAPEX.", cl$finance$lifetime_years, fmt(100 * cl$finance$discount_rate, 1), fmt(100 * cl$finance$tax_rate, 0), fmt(100 * cl$finance$subsidy_rate, 0)) }`
+
+```{r demand-maps, eval=is_net, fig.height=6.4, fig.cap="Estimated annual heat demand per building. Darker buildings are larger consumers. Building and street geometry from the supplied layers."}
+map_demand(cl)
+```
+
+```{r density-map, eval=is_net, fig.height=6.4, fig.cap="Heat-demand density on a 100 m grid: the standard screening map for district heating. A network pays for itself in the dense cores, not in the pale ground between them."}
+invisible(map_demand_density(cl))
+```
+
+```{r strategy-map, eval=is_net, fig.width=9.5, fig.height=5, fig.cap="Client screening is a routing problem. Left: every candidate in reach. Right: the same area pruned to a minimum linear heat density."}
+strat <- plot_connection_strategies(cl)
+```
+
+```{r strategy-tab, eval=is_net}
+knitr::kable(strat, row.names = FALSE, col.names = c("Strategy", "Clients", "MWh/yr", "Main km", "Service km", "MWh/m/yr", "Network M", "per MWh/yr"))
+```
+
+```{r net-map, eval=is_net, fig.height=6.4, fig.cap="The routed and pruned distribution network. Line width is proportional to nominal diameter; blue dots are connected buildings."}
+map_distribution(cl)
+```
+
+```{r notes, results='asis'}
+if (!is.null(screen$notes)) {
+  cat("**Data notes.** ", paste(screen$notes, collapse = " "), "\n\n")
+}
+```
+
+## 4. Ranking
+
+```{r ranking}
+cols <- switch(cl$type,
+  network = c("rank", "id", "production_temp", "power_mw", "transmission_km", "geothermal_share", "capex_total", "utc_per_gj", "npv_total"),
+  heat = c("rank", "id", "production_temp", "power_mw", "distance_km", "supply_ok", "n_doublets", "coverage", "utc_per_gj_delivered", "saving_per_gj", "npv_total"),
+  investor = c("rank", "id", "production_temp", "power_mw", "npv_total", "utc_per_gj", grep("^mc_(p_success|power_p90|npv_p50)$", names(res), value = TRUE)),
+  c("rank", "id", "production_temp", "power_mw", "cop", "utc_per_gj", grep("^mc_utc_p50$", names(res), value = TRUE)))
+cols <- intersect(cols, names(res))
+tab <- head(res[order(res$rank), cols, drop = FALSE], 25)
+if (is_net) {
+  tab$capex_total <- tab$capex_total / 1e6
+}
+for (k in seq_along(tab)) {
+  if (is.numeric(tab[[k]])) {
+    tab[[k]] <- round(tab[[k]], 2)
+  }
+}
+if (is_net) {
+  names(tab)[names(tab) == "capex_total"] <- "capex_M"
+}
+knitr::kable(tab, row.names = FALSE, caption = "Top 25 prospects (best first). Money in the units of the economic inputs; capex_M in millions.")
+```
+
+```{r pmap-net, eval=is_net, fig.height=6.6, fig.cap="All prospects coloured by NPV (green = better). Blue lines are the routed transmission mains of the three best prospects, following the street graph into town. Crosses are prospects that could not be evaluated."}
+map_prospects(screen, top_n = 3)
+```
+
+```{r map, eval=!is_net, fig.height=5}
+if (nrow(ok) > 1) {
+  sc <- if (cl$type == "heat") { ok$saving_per_gj } else if (cl$type == "investor") { ok$npv_total } else { -ok$utc_per_gj }
+  lab <- switch(cl$type, heat = "saving vs alternative (per GJ)", investor = "NPV", report = "-UTC (per GJ)")
+  pal <- grDevices::hcl.colors(100, "RdYlGn")
+  col <- pal[pmax(1, pmin(100, 1 + round(99 * (sc - min(sc)) / max(1e-9, diff(range(sc))))))]
+  plot(ok$x, ok$y, pch = 19, cex = 1.4, col = col, xlab = "x", ylab = "y", asp = 1,
+       main = paste("Prospect map, coloured by", lab))
+  if (cl$type == "heat") {
+    points(cl$x, cl$y, pch = 24, bg = "navy", cex = 2.2)
+  }
+  if (cl$type == "heat") {
+    legend("topright", pch = 24, pt.bg = "navy", legend = cl$name, bty = "n")
+  }
+}
+```
+
+## 5. Top prospects in detail
+
+```{r detail, results='asis'}
+for (i in seq_len(nrow(top))) {
+  t1 <- top[i, ]
+  cat(sprintf("\n### %d. %s\n\n", i, t1$id))
+  kv <- if (is_net) {
+      c(`Aquifer top (m)` = t1$top_depth, `Aquifer temperature (C)` = t1$aquifer_temp,
+      `Production temperature (C)` = t1$production_temp, `Injection temperature (C)` = t1$injection_temp,
+      `Transmissivity (D m)` = t1$transmissivity_dm, `Flow (m3/h)` = t1$flow_m3h,
+      `Pump pressure (bar)` = t1$pump_bar, `Doublet thermal power (MW)` = t1$power_mw,
+      `Well spacing (m)` = t1$spacing_m, `Thermal breakthrough (yr)` = t1$breakthrough_yr,
+      `Transmission main (km)` = t1$transmission_km, `Transmission DN` = t1$transmission_dn,
+      `Geothermal share of heat (%)` = 100 * t1$geothermal_share, `Peak boiler (MW)` = t1$peak_boiler_mw,
+      `System COP (incl. network pumping)` = t1$system_cop,
+      `CAPEX total (M)` = t1$capex_total / 1e6, `Break-even heat price (per GJ)` = t1$utc_per_gj,
+      `NPV (M)` = t1$npv_total)
+  } else {
+      c(`Aquifer top (m)` = t1$top_depth, `Aquifer temperature (C)` = t1$aquifer_temp,
+      `Production temperature (C)` = t1$production_temp, `Transmissivity (D m)` = t1$transmissivity_dm,
+      `Flow (m3/h)` = t1$flow_m3h, `Thermal power per doublet (MW)` = t1$power_mw, `COP` = t1$cop,
+      `Well spacing (m)` = t1$spacing_m, `Thermal breakthrough (yr)` = t1$breakthrough_yr,
+      `UTC (per GJ)` = t1$utc_per_gj, `NPV (total)` = t1$npv_total)
+    }
+  print(knitr::kable(data.frame(Quantity = names(kv), Value = round(unname(kv), 2)), row.names = FALSE))
+  det <- screen$details[[t1$id]]
+  if (is_net && !is.null(det$capex)) {
+    it <- det$capex$items[order(-det$capex$items$cost), ]
+    cat("\n\nCapital cost build-up:\n\n")
+    print(knitr::kable(data.frame(Group = it$group, Item = gsub("_", " ", it$item),
+                                  `Million` = round(it$cost / 1e6, 2), Share = sprintf("%.1f%%", 100 * it$cost / det$capex$total),
+                                  check.names = FALSE), row.names = FALSE))
+    ind <- capex_indicators(det$capex, det$coupled, cl$network, cl$n_clients)
+    cat(sprintf("\n\n%.0f per kW geothermal, %.0f per connection, %.0f per m of trench; network and transmission are %.0f%% of CAPEX, subsurface %.0f%%.\n\n",
+                ind["per_kW_geo"], ind["per_connection"], ind["per_m_trench"],
+                100 * ind["network_share"], 100 * ind["subsurface_share"]))
+  }
+  mc <- det$mc
+  if (!is.null(mc)) {
+    cat("\n\nMonte Carlo (P90 = low case, P10 = high case), doublet only:\n\n")
+    s <- summary(mc)[c("transmissivity_Dm", "flow_m3h", "power_MW", "cop"), c("P90", "P50", "P10")]
+    print(knitr::kable(round(s, 2)))
+    if (is_net && "mc_p_capacity" %in% names(t1) && is.finite(t1$mc_p_capacity)) {
+        cat(sprintf("\n\nProbability that the doublet reaches 90%% of the design geothermal capacity: **%.0f%%**.\n", 100 * t1$mc_p_capacity))
+      }
+    cat("\n\n")
+    par(mfrow = c(1, 2))
+    hist(mc$realisations$power_MW, breaks = 20, col = "grey80", border = "white", main = "Thermal power", xlab = "MW")
+    abline(v = summary(mc)["power_MW", c("P90", "P50", "P10")], lty = c(2, 1, 2), col = "firebrick")
+    if ("npv" %in% names(mc$realisations)) {
+      ex <- exceedance_curve(mc, "npv")
+      plot(ex$value, ex$exceedance, type = "s", xlab = "NPV per doublet", ylab = "P(exceed)", main = "NPV exceedance")
+      abline(v = 0, lty = 3)
+      abline(h = 0.5, lty = 3)
+    } else {
+      ex <- exceedance_curve(mc, "power_MW")
+      plot(ex$value, ex$exceedance, type = "s", xlab = "MW", ylab = "P(exceed)", main = "Power exceedance")
+      if (is_net) {
+        abline(v = det$target_kW / 1000, lty = 3)
+      }
+    }
+    cat("\n\n")
+  }
+}
+```
+
+```{r coupling, eval=is_net && nrow(top) > 0, fig.height=4.4, fig.cap="Surface-subsurface coupling for the best prospect: the network return temperature sets the brine injection temperature. A colder return raises doublet power AND, because the network delta-T widens, shrinks every pipe."}
+sc <- scan_client_return_temp(screen, top$id[1], seq(30, 65, by = 5))
+plot_return_scan(sc)
+```
+
+```{r coupling-tab, eval=is_net && nrow(top) > 0}
+tt <- sc[, c("t_return", "delta_t", "injection_temp", "doublet_MW", "brine_m3h", "geothermal_share", "geo_MWh", "max_dn", "network_cost")]
+tt$network_cost <- round(tt$network_cost / 1e6, 2)
+names(tt)[names(tt) == "network_cost"] <- "network_M"
+knitr::kable(round(tt, 2), row.names = FALSE)
+```
+
+```{r ldc, eval=is_net && nrow(top) > 0, fig.height=4, fig.cap="Load-duration curve for the best prospect, with the geothermal contribution shaded."}
+plot_load_duration(screen$details[[top$id[1]]]$coupled)
+```
+
+```{r capexplot, eval=is_net && nrow(top) > 0, fig.height=3.3, fig.cap="Capital cost by group for the best prospect."}
+plot_capex(screen$details[[top$id[1]]]$capex)
+```
+
+`r if (is_net) { "A colder network return improves both sides at once, but how cold a network can run depends on the radiators inside the connected buildings, and the cost of improving those is not in this model. Read the lowest return temperatures as the target to design the building side towards, not as a free choice." }`
+
+## 6. Limitations
+
+* Steady-state, homogeneous aquifer; no transient drawdown, depletion or reservoir simulation.
+* Thermal breakthrough is a screening estimate (ideal doublet, no conduction); it does not replace a thermal-front simulation.
+* The method targets clastic reservoirs and is not reliable for fractured or karstified carbonates.
+* Doublets in a multi-doublet scheme are assumed independent; the network client uses a single doublet per prospect.
+`r if (is_net) { "* Building demand comes from footprint area, storeys and use class. Where most buildings carry no usable tag the class is inferred from footprint size, which is the dominant uncertainty of the demand estimate; use a building register where one exists.\n* The network is a tree with one energy centre; no hydraulic balancing, thermal storage, phased connection or demand growth. Trench cost is linear in diameter and blind to ground conditions, existing services and crossings.\n* Transmission routes follow the supplied street graph; beyond it a straight leg with a detour factor is used, so routes through open country are approximate and ignore land ownership and obstacles." }`
+* Monte Carlo spreads, where not supplied per prospect, are generic fall-backs (permeability x/÷ `r ds$mc_perm_factor`, thickness &plusmn;`r 100*ds$mc_thick_rel`%, NTG &plusmn;`r ds$mc_ntg_halfrange`).
+* Economics are indicative; costs and fiscal terms are user inputs.
+
+This screening supports exploration decisions and must be followed by geological and reservoir assessment.

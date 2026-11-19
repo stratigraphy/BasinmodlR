@@ -1,25 +1,22 @@
-## Resubmission
+## Update
 
-This is a resubmission. In this version I have:
+This is an update of BasinmodlR 0.1.0. Version 0.3.0 adds a geothermal part: an R implementation of the
+DoubletCalc doublet model (Van Wees et al. 2012), heat demand and street-graph network routing, the coupling of
+subsurface potential to heat users, and a modular cash-flow model for different countries and investor types.
+The burial and thermal model of 0.1.0 is unchanged.
 
-* Removed "Tools for" from the start of the Description field.
-* Added the reference in the Description field in the requested form,
-  Allen and Allen (2013, ISBN:978-0-470-67377-5).
-* Changed plot_event_chart() so that it saves all graphical parameters with
-  `oldpar <- par(no.readonly = TRUE)` and restores them with an immediate
-  `on.exit(par(oldpar))`. plot_basin_model() already did this. No function
-  changes the user's options or working directory.
-
-Following the CRAN checklist I also shortened the Title to 58 characters
-("Burial and Thermal History Modelling of Sedimentary Basins"), added the
-copyright holder role [cph] to Authors@R, corrected the full title of
-Allen and Allen (2013) in the documentation and added the CRAN installation
-line to the README.
+* Spatial input and output, the 'shiny' application and the report use the suggested packages 'sf', 'terra',
+  'shiny', 'bslib', 'DT', 'plotly', 'jsonlite' and 'rmarkdown'; they are used only when installed
+  (requireNamespace) and the examples and tests that need them are skipped otherwise.
+* Parallel code uses a PSOCK cluster; examples, tests and the vignette use at most 2 cores.
+* No function changes the user's options, par() or working directory.
 
 ## R CMD check results
 
-0 errors | 0 warnings | 1 note
+Local check (Ubuntu 24.04, R 4.3.3, `R CMD check --as-cran`): 0 errors | 0 warnings | 1 note
 
-* This is a new submission.
-* Possibly misspelled words in DESCRIPTION: geotherm, radiogenic,
-  stratigraphers, stratigraphic. These are correct geoscience terms.
+* installed size is 7.5Mb, of which extdata 4.9Mb: example ThermoGIS grids (NetCDF) and an OpenStreetMap
+  extract used by the examples, tests and case-study scripts.
+
+(The check environment also reported a locale warning and "unable to verify current time"; both come from the
+sandbox, not from the package.) To do before submission: `devtools::check_win_devel()`.
